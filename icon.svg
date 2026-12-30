@@ -1,15 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="72" fill="#F6F1E7"/>
-  <rect x="36" y="36" width="440" height="440" fill="none" stroke="#B9AC97" stroke-width="4"/>
-  <rect x="52" y="52" width="408" height="408" fill="none" stroke="#D8CFC0" stroke-width="2"/>
-  <g font-family="serif" font-weight="700" text-anchor="middle">
-    <circle cx="256" cy="138" r="52" fill="#5C7A52"/><text x="256" y="156" font-size="54" fill="#FFF9EE">木</text>
-    <circle cx="368" cy="220" r="52" fill="#C2523E"/><text x="368" y="238" font-size="54" fill="#FFF9EE">火</text>
-    <circle cx="325" cy="352" r="52" fill="#C49A45"/><text x="325" y="370" font-size="54" fill="#FFF9EE">土</text>
-    <circle cx="187" cy="352" r="52" fill="#8A8D8F"/><text x="187" y="370" font-size="54" fill="#FFF9EE">金</text>
-    <circle cx="144" cy="220" r="52" fill="#4A6B82"/><text x="144" y="238" font-size="54" fill="#FFF9EE">水</text>
+  <rect width="512" height="512" fill="#23201D"/>
+  <rect x="26" y="26" width="460" height="460" fill="none" stroke="#C49A45" stroke-width="5"/>
+  <rect x="40" y="40" width="432" height="432" fill="none" stroke="#C49A45" stroke-width="2" opacity="0.65"/>
+  <polygon points="256.0,108.0 396.8,210.3 343.0,375.7 169.0,375.7 115.2,210.3" fill="none" stroke="#C49A45" stroke-width="6" opacity="0.8"/>
+  <g font-family="'Shippori Mincho','Hiragino Mincho ProN','Yu Mincho',serif" font-weight="700" text-anchor="middle">
+    <circle cx="256.0" cy="108.0" r="76" fill="#5FA050" stroke="#FAF3E3" stroke-width="9"/>
+    <text x="256.0" y="135.0" font-size="76" fill="#FFF9EE">木</text>
+    <circle cx="396.8" cy="210.3" r="76" fill="#E4573D" stroke="#FAF3E3" stroke-width="9"/>
+    <text x="396.8" y="237.3" font-size="76" fill="#FFF9EE">火</text>
+    <circle cx="343.0" cy="375.7" r="76" fill="#E3A93C" stroke="#FAF3E3" stroke-width="9"/>
+    <text x="343.0" y="402.7" font-size="76" fill="#33270E">土</text>
+    <circle cx="169.0" cy="375.7" r="76" fill="#D8DCE0" stroke="#FAF3E3" stroke-width="9"/>
+    <text x="169.0" y="402.7" font-size="76" fill="#2C2A29">金</text>
+    <circle cx="115.2" cy="210.3" r="76" fill="#3E7CB1" stroke="#FAF3E3" stroke-width="9"/>
+    <text x="115.2" y="237.3" font-size="76" fill="#FFF9EE">水</text>
   </g>
-  <rect x="372" y="372" width="86" height="86" rx="10" fill="#B83B2B" transform="rotate(-4 415 415)"/>
-  <text x="415" y="408" font-family="serif" font-weight="700" font-size="34" fill="#FFF7EC" text-anchor="middle">本</text>
-  <text x="415" y="444" font-family="serif" font-weight="700" font-size="34" fill="#FFF7EC" text-anchor="middle">草</text>
+  <circle cx="256" cy="256" r="90" fill="#FAF3E3" stroke="#C49A45" stroke-width="6"/>
+  <circle cx="256" cy="256" r="78" fill="none" stroke="#B83B2B" stroke-width="3"/>
+  <g font-family="'Shippori Mincho','Hiragino Mincho ProN','Yu Mincho',serif" font-weight="700" text-anchor="middle" fill="#B83B2B">
+    <text x="256" y="252" font-size="66">本</text>
+    <text x="256" y="322" font-size="66">草</text>
+  </g>
 </svg>

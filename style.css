@@ -27,7 +27,7 @@ h3{font-family:var(--serif);font-size:16px;letter-spacing:.1em;margin:0 0 8px}
 .stamp{display:inline-flex;align-items:center;justify-content:center;background:var(--shu);color:#FFF7EC;
  font-family:var(--serif);font-weight:700;border-radius:4px;letter-spacing:.08em;
  box-shadow:inset 0 0 0 2px rgba(255,247,236,.55);transform:rotate(-3deg)}
-.stamp-sm{width:44px;height:44px;font-size:15px;line-height:1.15;text-align:center}
+.stamp-sm{width:48px;height:48px;font-size:16px;line-height:1.15;text-align:center;background:linear-gradient(145deg,#D6492F,#A62E20);border:2px solid #C49A45;box-shadow:inset 0 0 0 2px rgba(255,247,236,.65),0 2px 6px rgba(184,59,43,.35)}
 .stamp-lg{min-width:64px;height:64px;font-size:24px;padding:0 10px}
 @keyframes pon{0%{transform:scale(1.7) rotate(-10deg);opacity:0}60%{transform:scale(.94) rotate(-3deg);opacity:1}100%{transform:scale(1) rotate(-3deg)}}
 .pon{animation:pon .38s ease-out}

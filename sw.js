@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "honzo-zufu-v2";
+const CACHE = "honzo-zufu-v3";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./data.js", "./manifest.json", "./icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
