@@ -351,7 +351,7 @@ function viewYosei(){
   <div class="foods">${y.foods.map(([n,d])=>
    `<div class="food">${foodIcon(n)}<div><b>${esc(n)}</b><span>${esc(d)}</span></div></div>`).join("")}</div>
   <h3 style="margin-top:16px">おすすめのツボ</h3>
-  ${y.tsubo.map(([n,d])=>`<div class="tsubo">${tsuboSVG(n)}<div><b>${esc(n)}</b><br><span class="small">${esc(d)}。痛気持ちいい程度に、息を吐きながら5秒×3回ほど優しく押します。</span></div></div>`).join("")}
+  <div class="tsubo-list">${y.tsubo.map(([n,d])=>`<div class="tsubo">${tsuboSVG(n)}<div><b>${esc(n)}</b><br><span class="small">${esc(d)}。痛気持ちいい程度に、息を吐きながら5秒×3回ほど優しく押します。</span></div></div>`).join("")}</div>
   <table class="kv">
    <tr><th>避けること</th><td>${esc(y.avoid)}</td></tr>
    <tr><th>おすすめのお茶</th><td>${esc(y.tea)}</td></tr>
@@ -374,12 +374,12 @@ function viewKiroku(){
  <p class="lead">診断結果と日々のメモは、この端末の中（localStorage）に保存されます。</p>
  <div class="card">
   <h3>体質診断の履歴</h3>
-  ${diags.length?diags.map((d,i)=>`
+  ${diags.length?'<div class="rec-list">'+diags.map((d,i)=>`
    <div class="rec"><div class="rec-head">
     <span><b>${esc(d.main)}${d.sub?" × "+esc(d.sub):""}</b> <span class="small">${esc(d.date)}</span></span>
     <button class="del" data-del-diag="${i}">削除</button></div>
     <span class="small">${HZ.TYPE_ORDER.map(t=>`${t} ${d.scores&&d.scores[t]!=null?d.scores[t]:0}`).join(" ／ ")}</span>
-   </div>`).join(""):'<p class="small">まだ記録がありません。診断タブから判定して「記録に保存」を押してください。</p>'}
+   </div>`).join("")+'</div>':'<p class="small">まだ記録がありません。診断タブから判定して「記録に保存」を押してください。</p>'}
  </div>
  <div class="card">
   <h3>体調・舌のメモ</h3>
@@ -387,10 +387,10 @@ function viewKiroku(){
   <div style="height:10px"></div>
   <button class="btn block" id="addMemo">メモを追加</button>
   <div style="height:14px"></div>
-  ${memos.length?memos.map((mm,i)=>`
+  ${memos.length?'<div class="rec-list">'+memos.map((mm,i)=>`
    <div class="rec"><div class="rec-head"><span class="small">${esc(mm.date)}</span>
    <button class="del" data-del-memo="${i}">削除</button></div>
-   <p style="margin:6px 0 0">${esc(mm.text)}</p></div>`).join(""):'<p class="small">メモはまだありません。</p>'}
+   <p style="margin:6px 0 0">${esc(mm.text)}</p></div>`).join("")+'</div>':'<p class="small">メモはまだありません。</p>'}
  </div>
  <div class="card">
   <h3>バックアップ</h3>
