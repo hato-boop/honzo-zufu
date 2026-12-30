@@ -1,0 +1,1 @@
+{"background_color":"#F6F1E7","description":"東洋医学の全体像をSVG図解で学び、問診＋舌診で体質（証）を診断し、二十四節気の養生を確認・記録できるオフラインPWA。","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"./icon.svg","type":"image/svg+xml"}],"lang":"ja","name":"本草図譜 HONZO ZUFU","scope":"./","short_name":"本草図譜","start_url":"./","theme_color":"#F6F1E7"}
