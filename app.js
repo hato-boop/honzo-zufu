@@ -6,20 +6,39 @@ const store={
  get(k,d){try{const v=localStorage.getItem("honzo."+k);return v?JSON.parse(v):d;}catch(e){return d;}},
  set(k,v){try{localStorage.setItem("honzo."+k,JSON.stringify(v));}catch(e){}}
 };
+function validType(t){return Object.prototype.hasOwnProperty.call(HZ.TYPES,t);}
+function cleanScores(s){const o={};HZ.TYPE_ORDER.forEach(t=>{const v=s&&Number(s[t]);o[t]=Number.isFinite(v)?Math.max(0,Math.min(99,v)):0;});return o;}
+function cleanDiag(d){if(!d||!validType(d.main))return null;
+ return {date:String(d.date||"").slice(0,10),main:d.main,sub:validType(d.sub)&&d.sub!==d.main?d.sub:null,scores:cleanScores(d.scores)};}
+function cleanDiags(a){return Array.isArray(a)?a.map(cleanDiag).filter(Boolean):[];}
+function cleanMemos(a){return Array.isArray(a)?a.filter(m=>m&&typeof m.text==="string"&&m.text.trim())
+ .map(m=>({date:String(m.date||"").slice(0,10),text:m.text.slice(0,2000)})):[];}
 let tab="zufu";
+const tabScroll={};
 let elSel="moku", simMode="normal";       // 図譜
 let kksSel="ki", organSel="肝";
 let quiz=null;                             // {i, answers[]}
-let lastResult=store.get("lastResult",null);
-let yoseiType=(lastResult&&lastResult.main)||"平和";
+let quizLock=false, resultSaved=false, taijiSel="yin";
+let lastResult=cleanDiag(store.get("lastResult",null));
+let yoseiType=validType(store.get("yoseiType",null))?store.get("yoseiType",null):((lastResult&&lastResult.main)||"平和");
+(function restoreQuiz(){const q=store.get("quiz",null);
+ if(q&&Array.isArray(q.answers)&&q.answers.length<=15&&q.answers.every(a=>Number.isInteger(a)&&a>=0&&a<=3)){
+  quiz={i:Math.min(14,Math.max(0,Number(q.i)||0)),answers:q.answers.slice()};
+  if(quiz.answers.length>=15){quiz.done=true;quiz.result=diagnose(quiz.answers);}}})();
 let sekkiOffset=0;
 const TABS=[["zufu","図","図譜"],["shindan","証","診断"],["yosei","養","養生"],["kiroku","録","記録"]];
 
-function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2400);}
+function toast(msg){document.querySelectorAll(".toast").forEach(t=>t.remove());
+ const t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.textContent=msg;
+ document.body.appendChild(t);setTimeout(()=>t.remove(),2400);}
+function preserveScroll(fn){const y=window.scrollY;fn();requestAnimationFrame(()=>window.scrollTo(0,y));}
 function renderTabs(){
  $("#tabbar").innerHTML=TABS.map(([id,ic,label])=>
-  `<button class="${tab===id?"on":""}" data-tab="${id}" aria-label="${label}"><span class="ic">${ic}</span>${label}</button>`).join("");
- document.querySelectorAll("#tabbar button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();window.scrollTo(0,0);});
+  `<button class="${tab===id?"on":""}" data-tab="${id}" aria-label="${label}" ${tab===id?'aria-current="page"':""}><span class="ic" aria-hidden="true">${ic}</span>${label}</button>`).join("");
+ document.querySelectorAll("#tabbar button").forEach(b=>b.onclick=()=>{
+  if(b.dataset.tab===tab){window.scrollTo({top:0,behavior:"smooth"});return;}
+  tabScroll[tab]=window.scrollY;tab=b.dataset.tab;render();
+  requestAnimationFrame(()=>window.scrollTo(0,tabScroll[tab]||0));});
 }
 function render(){renderTabs();({zufu:viewZufu,shindan:viewShindan,yosei:viewYosei,kiroku:viewKiroku})[tab]();}
 
@@ -34,7 +53,7 @@ function shorten(p,q,back){const dx=q[0]-p[0],dy=q[1]-p[1],d=Math.hypot(dx,dy)||
 function gogyoSVG(){
  const cx=180,cy=172,R=118,nr=34;
  const pos={}; HZ.ELEMENTS.forEach((e,i)=>{pos[e.id]=polar(cx,cy,R,i*72);});
- let s=`<svg viewBox="0 0 360 344" width="360" role="img" aria-label="五行相生・相克図">
+ let s=`<svg viewBox="0 0 360 358" width="360" role="img" aria-label="五行相生・相克図">
  <defs>
   <marker id="ahSei" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3E7C6B"/></marker>
   <marker id="ahKoku" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B83B2B"/></marker>
@@ -61,7 +80,7 @@ function gogyoSVG(){
   if(simMode==="cold"&&e.id==="ka"){cls+=" burn";fill="#D63A22";}
   if(simMode==="cold"&&e.id==="sui"){fill="#B9C4CC";}
   const sel=simMode==="normal"&&elSel===e.id;
-  s+=`<g class="${cls}" data-el="${e.id}" role="button" aria-label="${e.kanji}">
+  s+=`<g class="${cls}" data-el="${e.id}" role="button" tabindex="0" aria-label="${e.kanji}（${e.organ}）" aria-pressed="${sel}">
    <circle cx="${x}" cy="${y}" r="${nr}" fill="${fill}" stroke="${sel?"#2C2A29":"#FAF7F0"}" stroke-width="${sel?3.5:2.5}"/>
    <circle cx="${x}" cy="${y}" r="${nr-5}" fill="none" stroke="rgba(250,247,240,.65)" stroke-width="1.2" stroke-dasharray="3 4"/>
    <text x="${x}" y="${y+2}" text-anchor="middle" dominant-baseline="middle" font-size="27" fill="#FFF9EE" font-family="var(--serif)" font-weight="700">${e.kanji}</text>
@@ -80,24 +99,27 @@ function kksSVG(){
   const mid=polar(cx,cy,R+24,i*120+60);
   s+=`<path d="M${p[0].toFixed(1)},${p[1].toFixed(1)} Q${mid[0].toFixed(1)},${mid[1].toFixed(1)} ${q[0].toFixed(1)},${q[1].toFixed(1)}" fill="none" stroke="#B9AC97" stroke-width="2.4" class="arrow-sei" marker-end="url(#ahK)"/>`;});
  items.forEach((it,i)=>{const [x,y]=pos[i];const sel=kksSel===it.id;
-  s+=`<g class="el-node" data-kks="${it.id}" role="button" aria-label="${it.kanji}">
+  s+=`<g class="el-node" data-kks="${it.id}" role="button" tabindex="0" aria-label="${it.kanji}" aria-pressed="${sel}">
    <circle cx="${x}" cy="${y}" r="33" fill="${it.color}" stroke="${sel?"#2C2A29":"#FAF7F0"}" stroke-width="${sel?3.5:2.5}"/>
    <text x="${x}" y="${y+2}" text-anchor="middle" dominant-baseline="middle" font-size="26" fill="#FFF9EE" font-family="var(--serif)" font-weight="700">${it.kanji}</text></g>`;});
  return s+"</svg>";
 }
 function bodySVG(){
  const spots={肝:[196,118],心:[168,96],脾:[150,140],肺:[128,92],腎:[150,168]};
- let s=`<svg viewBox="0 0 300 300" width="240" role="img" aria-label="五臓マッピング">
+ let s=`<svg viewBox="0 0 300 300" width="280" role="img" aria-label="五臓マッピング">
   <path d="M150 26 a20 20 0 1 1 -.01 0 M118 62 Q150 48 182 62 L196 150 Q198 196 186 262 L164 262 L156 176 L144 176 L136 262 L114 262 Q102 196 104 150 Z"
    fill="#EFE6D4" stroke="#8A7F68" stroke-width="2.2" stroke-linejoin="round"/>`;
  HZ.ORGANS.forEach(o=>{const e=elById(o.el),[x,y]=spots[o.kanji];const sel=organSel===o.kanji;
-  s+=`<g class="el-node" data-organ="${o.kanji}" role="button" aria-label="${o.kanji}">
+  s+=`<g class="el-node" data-organ="${o.kanji}" role="button" tabindex="0" aria-label="${o.kanji}" aria-pressed="${sel}">
+   <circle cx="${x}" cy="${y}" r="25" fill="transparent"/>
    <circle cx="${x}" cy="${y}" r="${sel?17:14}" fill="${e.color}" stroke="${sel?"#2C2A29":"#FAF7F0"}" stroke-width="${sel?3:2}"/>
    <text x="${x}" y="${y+1}" text-anchor="middle" dominant-baseline="middle" font-size="14" fill="#FFF9EE" font-family="var(--serif)" font-weight="700">${o.kanji}</text></g>`;});
  return s+"</svg>";
 }
 function taijiSVG(){
  return `<svg viewBox="0 0 200 200" width="170" role="img" aria-label="陰陽太極図">
+  <g class="el-node" data-taiji="yang" role="button" tabindex="0" aria-label="陽" aria-pressed="${taijiSel==="yang"}"><circle cx="58" cy="100" r="42" fill="transparent"/></g>
+  <g class="el-node" data-taiji="yin" role="button" tabindex="0" aria-label="陰" aria-pressed="${taijiSel==="yin"}"><circle cx="142" cy="100" r="42" fill="transparent"/></g>
   <circle cx="100" cy="100" r="86" fill="#FAF7F0" stroke="#2C2A29" stroke-width="2.5"/>
   <path d="M100 14 a86 86 0 0 1 0 172 a43 43 0 0 1 0-86 a43 43 0 0 0 0-86z" fill="#2C2A29"/>
   <circle cx="100" cy="57" r="11" fill="#FAF7F0"/><circle cx="100" cy="143" r="11" fill="#2C2A29"/>
@@ -122,9 +144,9 @@ function tongueSVG(o){
   <path d="M60 14 Q58 44 60 78" stroke="rgba(150,80,80,.35)" stroke-width="2" fill="none"/></svg>`;
 }
 function radarSVG(axes){
- const cx=140,cy=128,R=88,n=axes.length;
+ const cx=140,cy=132,R=86,n=axes.length;
  const pt=(i,v)=>polar(cx,cy,R*Math.max(15,Math.min(100,v))/100,i*360/n);
- let s=`<svg viewBox="0 0 280 256" width="280" role="img" aria-label="気血水陰陽レーダーチャート">`;
+ let s=`<svg viewBox="0 0 280 270" width="280" role="img" aria-label="気血水陰陽レーダーチャート">`;
  [25,50,75,100].forEach(g=>{s+=`<polygon points="${axes.map((_,i)=>polar(cx,cy,R*g/100,i*360/n).map(v=>v.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#D8CFC0" stroke-width="1"/>`;});
  axes.forEach((a,i)=>{const [x,y]=polar(cx,cy,R,i*360/n);s+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#D8CFC0"/>`;
   const [lx,ly]=polar(cx,cy,R+22,i*360/n);
@@ -169,11 +191,11 @@ function viewZufu(){
  const organ=HZ.ORGANS.find(o=>o.kanji===organSel);
  $("#main").innerHTML=`
  <h2>図譜 — 東洋医学の全体像</h2>
- <p class="lead">五行の要素をタップすると、相生（育てる）と相克（抑える）の流れが光ります。</p>
+ <p class="lead">五行の要素をタップすると、相生（育てる）と相克（抑える）の流れが光り、下の解説が切り替わります。</p>
  <div class="seg" role="tablist" aria-label="モード切替">
-  <button data-sim="normal" class="${simMode==="normal"?"on":""}">通常モード</button>
-  <button data-sim="stress" class="${simMode==="stress"?"on":""}">ストレス過多</button>
-  <button data-sim="cold" class="${simMode==="cold"?"on":""}">冷え・過労</button>
+  <button data-sim="normal" class="${simMode==="normal"?"on":""}" aria-pressed="${simMode==="normal"}">通常モード</button>
+  <button data-sim="stress" class="${simMode==="stress"?"on":""}" aria-pressed="${simMode==="stress"}">ストレス過多</button>
+  <button data-sim="cold" class="${simMode==="cold"?"on":""}" aria-pressed="${simMode==="cold"}">冷え・過労</button>
  </div>
  <div class="card">
   <h3>五行相生・相克図</h3>
@@ -209,13 +231,24 @@ function viewZufu(){
   <div class="svg-wrap">${bodySVG()}</div>
   <p><b>${organ.kanji}</b>：${esc(organ.text)}</p>
   <div class="svg-wrap" style="margin-top:10px">${taijiSVG()}</div>
-  <p class="small">陰陽は対立しながら互いを生み出す関係。陽は温め・活動、陰は潤い・休息。どちらか一方だけが強くなると、ほてりや冷えなどの偏りとして現れます。</p>
+  <p class="small">陰陽は対立しながら互いを生み出す関係。図の左右をタップすると説明が切り替わります。</p>
+  <p><b>${taijiSel==="yang"?"陽":"陰"}</b>：${taijiSel==="yang"
+    ?"温め・活動・発散の働き。強すぎるとほてり・のぼせ・眠りにくさとして現れやすくなります。"
+    :"潤い・休息・収める働き。強すぎると冷え・重だるさ・むくみとして現れやすくなります。"}</p>
  </div>
  <p class="note">本アプリは東洋医学の考え方を学ぶための学習・自己観察用です。医療診断ではありません。症状が気になる場合は医療機関へご相談ください。</p>`;
- document.querySelectorAll("[data-sim]").forEach(b=>b.onclick=()=>{simMode=b.dataset.sim;viewZufu();});
- document.querySelectorAll("[data-el]").forEach(g=>g.onclick=()=>{elSel=g.dataset.el;simMode="normal";viewZufu();});
- document.querySelectorAll("[data-kks]").forEach(g=>g.onclick=()=>{kksSel=g.dataset.kks;viewZufu();});
- document.querySelectorAll("[data-organ]").forEach(g=>g.onclick=()=>{organSel=g.dataset.organ;viewZufu();});
+ document.querySelectorAll("[data-sim]").forEach(b=>b.onclick=()=>preserveScroll(()=>{
+  simMode=b.dataset.sim;if(simMode==="stress")elSel="do";if(simMode==="cold")elSel="ka";viewZufu();}));
+ const bindNode=(sel,fn)=>document.querySelectorAll(sel).forEach(g=>{
+  g.onclick=()=>preserveScroll(()=>fn(g));
+  g.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();preserveScroll(()=>fn(g));}};});
+ document.querySelectorAll("[data-el]").forEach(g=>{
+  const go=()=>{elSel=g.dataset.el;simMode="normal";viewZufu();
+   const c=$("#elCard");if(c)c.scrollIntoView({behavior:"smooth",block:"nearest"});};
+  g.onclick=go;g.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();go();}};});
+ bindNode("[data-kks]",g=>{kksSel=g.dataset.kks;viewZufu();});
+ bindNode("[data-organ]",g=>{organSel=g.dataset.organ;viewZufu();});
+ bindNode("[data-taiji]",g=>{taijiSel=g.dataset.taiji;viewZufu();});
 }
 
 /* ---------- タブ2 診断 ---------- */
@@ -250,14 +283,14 @@ function viewShindan(){
    ${lastResult?`<p class="small" style="margin-top:12px">前回の結果：${esc(lastResult.main)}${lastResult.sub?" × "+esc(lastResult.sub):""}（${esc(lastResult.date)}）</p>`:""}
   </div>
   <p class="note">この診断は学習・自己観察用であり、医療診断ではありません。体調不良が続く場合は医療機関へご相談ください。</p>`;
-  $("#startQuiz").onclick=()=>{quiz={i:0,answers:[]};viewShindan();};
+  $("#startQuiz").onclick=()=>{quiz={i:0,answers:[]};resultSaved=false;store.set("quiz",quiz);viewShindan();};
   return;
  }
  const i=quiz.i,q=HZ.QUESTIONS[i];
  const isTongue=!!q.tongue;
  $("#main").innerHTML=`
- <div class="qhead"><span>${isTongue?"舌診パート":"問診パート"}</span><span>${i+1} / 15</span></div>
- <div class="progress"><i style="width:${(i)/15*100}%"></i></div>
+ <div class="qhead"><span>${isTongue?"舌診パート（鏡で舌を確認）":"問診パート"}</span><span>${i+1} / 15問</span></div>
+ <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="15" aria-valuenow="${i+1}" aria-label="診断の進み具合"><i style="width:${(i+1)/15*100}%"></i></div>
  <div class="card">
   <h3>${esc(q.q)}</h3>
   ${isTongue?'<p class="small">鏡で自分の舌を見て、一番近いイラストをタップしてください。</p>':""}
@@ -265,17 +298,27 @@ function viewShindan(){
    `<button class="opt ${quiz.answers[i]===oi?"sel":""}" data-oi="${oi}">${isTongue?tongueSVG(o):""}<span>${esc(o.t)}</span></button>`).join("")}
   </div>
   <div class="navrow">
-   <button class="btn sub" id="qBack" ${i===0?"disabled style='opacity:.4'":""}>← 戻る</button>
-   <span class="small">${i===14?"最後の質問です":""}</span>
+   <button class="btn sub" id="qBack" ${i===0?"disabled":""}>← 戻る</button>
+   <button class="btn sub" id="qQuit">中断して最初へ</button>
+   <span class="small">${i===14?"最後の質問です":"選ぶと次へ進みます"}</span>
   </div>
  </div>`;
  document.querySelectorAll("#opts .opt").forEach(b=>b.onclick=()=>{
+  if(quizLock)return; quizLock=true;
   quiz.answers[i]=Number(b.dataset.oi);
-  if(i<14){quiz.i=i+1;viewShindan();}
-  else{quiz.done=true;quiz.result=diagnose(quiz.answers);viewShindan();}
-  window.scrollTo(0,0);
+  document.querySelectorAll("#opts .opt").forEach(x=>{x.disabled=true;x.classList.toggle("sel",x===b);});
+  store.set("quiz",{i:quiz.i,answers:quiz.answers});
+  setTimeout(()=>{quizLock=false;
+   if(i<14){quiz.i=i+1;store.set("quiz",{i:quiz.i,answers:quiz.answers});viewShindan();}
+   else{quiz.done=true;quiz.result=diagnose(quiz.answers);resultSaved=false;
+    store.set("quiz",{i:14,answers:quiz.answers});viewShindan();}
+   window.scrollTo(0,0);
+  },220);
  });
- const back=$("#qBack"); if(back&&i>0) back.onclick=()=>{quiz.i=i-1;viewShindan();};
+ const back=$("#qBack"); if(back&&i>0) back.onclick=()=>{if(quizLock)return;quiz.i=i-1;
+  store.set("quiz",{i:quiz.i,answers:quiz.answers});viewShindan();};
+ const quit=$("#qQuit"); if(quit) quit.onclick=()=>{if(quizLock)return;
+  if(confirm("診断を中断して最初に戻りますか？（回答は消えます）")){quiz=null;store.set("quiz",null);viewShindan();}};
 }
 function viewResult(){
  const r=quiz.result, t=HZ.TYPES[r.main];
@@ -296,17 +339,19 @@ function viewResult(){
   <p class="small" style="text-align:center">気・血・水・陰・陽の充実度（目安）</p>
   <button class="btn shu block" id="goYosei">養生指南を見る</button>
   <div class="navrow">
-   <button class="btn sub" id="saveRec">記録に保存</button>
+   <button class="btn sub" id="saveRec" ${resultSaved?"disabled":""}>${resultSaved?"保存済み":"記録に保存"}</button>
    <button class="btn sub" id="retry">もう一度診断</button>
   </div>
  </div>
  <p class="note">学習・自己観察用の目安です。医療診断ではありません。症状が気になる場合は医療機関へご相談ください。</p>`;
- $("#goYosei").onclick=()=>{yoseiType=r.main;tab="yosei";render();window.scrollTo(0,0);};
- $("#retry").onclick=()=>{quiz=null;viewShindan();};
+ $("#goYosei").onclick=()=>{yoseiType=r.main;store.set("yoseiType",yoseiType);
+  tabScroll[tab]=window.scrollY;tab="yosei";render();window.scrollTo(0,0);};
+ $("#retry").onclick=()=>{quiz=null;resultSaved=false;store.set("quiz",null);viewShindan();window.scrollTo(0,0);};
  $("#saveRec").onclick=()=>{
+  if(resultSaved)return; resultSaved=true;
   const rec={date:new Date().toISOString().slice(0,10),main:r.main,sub:r.sub,scores:r.scores};
-  const list=store.get("diagnoses",[]);list.unshift(rec);store.set("diagnoses",list);
-  lastResult=rec;store.set("lastResult",rec);toast("記録に保存しました");
+  const list=cleanDiags(store.get("diagnoses",[]));list.unshift(rec);store.set("diagnoses",list);
+  lastResult=rec;store.set("lastResult",rec);toast("記録に保存しました");viewResult();
  };
 }
 
@@ -327,7 +372,7 @@ function viewYosei(){
  $("#main").innerHTML=`
  <h2>養生 — 二十四節気と体質</h2>
  <div class="card sekki-card">
-  <p class="sekki-sub">${sekkiOffset===0?"今期の養生暦":(sekkiOffset>0?"次の節気":"前の節気")} ・ ${m}月${day}日頃〜</p>
+  <p class="sekki-sub">${sekkiOffset===0?"今期の養生暦":(sekkiOffset>0?sekkiOffset+"つ先の節気":(-sekkiOffset)+"つ前の節気")} ・ ${m}月${day}日頃〜</p>
   <p class="sekki-name">${name}</p>
   <p class="sekki-sub">対応する五臓：${organ} ／ ${esc(climate)}</p>
   <p>${esc(advice)}</p>
@@ -341,7 +386,7 @@ function viewYosei(){
  </div>
  <h3 style="margin:18px 0 10px">体質別・養生指南</h3>
  <div class="chips">${Object.keys(HZ.TYPES).map(t=>
-  `<button class="chip ${yoseiType===t?"on":""}" data-type="${t}">${t}</button>`).join("")}</div>
+  `<button class="chip ${yoseiType===t?"on":""}" data-type="${t}" aria-pressed="${yoseiType===t}">${t}</button>`).join("")}</div>
  <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:flex-start">
    <h3>${yoseiType}タイプの養生</h3><span class="stamp stamp-sm pon" aria-hidden="true">${yoseiType}</span>
@@ -359,16 +404,17 @@ function viewYosei(){
   </table>
  </div>
  <p class="note">養生法は一般的な生活の知恵として紹介しています。薬・サプリの開始や中止の判断は行いません。体調不良が続く場合は医療機関へご相談ください。</p>`;
- $("#sekPrev").onclick=()=>{sekkiOffset--;viewYosei();};
- $("#sekNext").onclick=()=>{sekkiOffset++;viewYosei();};
- const now=$("#sekNow"); if(now) now.onclick=()=>{sekkiOffset=0;viewYosei();};
- document.querySelectorAll("[data-type]").forEach(b=>b.onclick=()=>{yoseiType=b.dataset.type;viewYosei();});
+ $("#sekPrev").onclick=()=>preserveScroll(()=>{sekkiOffset=Math.max(-12,sekkiOffset-1);viewYosei();});
+ $("#sekNext").onclick=()=>preserveScroll(()=>{sekkiOffset=Math.min(12,sekkiOffset+1);viewYosei();});
+ const now=$("#sekNow"); if(now) now.onclick=()=>preserveScroll(()=>{sekkiOffset=0;viewYosei();});
+ document.querySelectorAll("[data-type]").forEach(b=>b.onclick=()=>preserveScroll(()=>{
+  yoseiType=b.dataset.type;store.set("yoseiType",yoseiType);viewYosei();}));
 }
 
 /* ---------- タブ4 記録 ---------- */
 function viewKiroku(){
- const diags=store.get("diagnoses",[]);
- const memos=store.get("memos",[]);
+ const diags=cleanDiags(store.get("diagnoses",[]));
+ const memos=cleanMemos(store.get("memos",[]));
  $("#main").innerHTML=`
  <h2>記録 — 養生記録</h2>
  <p class="lead">診断結果と日々のメモは、この端末の中（localStorage）に保存されます。</p>
@@ -402,27 +448,36 @@ function viewKiroku(){
   </div>
  </div>`;
  document.querySelectorAll("[data-del-diag]").forEach(b=>b.onclick=()=>{
-  const list=store.get("diagnoses",[]);list.splice(Number(b.dataset.delDiag),1);store.set("diagnoses",list);viewKiroku();});
+  if(!confirm("この診断記録を削除しますか？"))return;
+  const list=cleanDiags(store.get("diagnoses",[]));list.splice(Number(b.dataset.delDiag),1);
+  store.set("diagnoses",list);preserveScroll(viewKiroku);toast("削除しました");});
  document.querySelectorAll("[data-del-memo]").forEach(b=>b.onclick=()=>{
-  const list=store.get("memos",[]);list.splice(Number(b.dataset.delMemo),1);store.set("memos",list);viewKiroku();});
+  if(!confirm("このメモを削除しますか？"))return;
+  const list=cleanMemos(store.get("memos",[]));list.splice(Number(b.dataset.delMemo),1);
+  store.set("memos",list);preserveScroll(viewKiroku);toast("削除しました");});
  $("#addMemo").onclick=()=>{
   const text=$("#memoText").value.trim();if(!text){toast("メモを入力してください");return;}
-  const list=store.get("memos",[]);
-  list.unshift({date:new Date().toISOString().slice(0,10),text});store.set("memos",list);viewKiroku();toast("メモを追加しました");};
+  const list=cleanMemos(store.get("memos",[]));
+  list.unshift({date:new Date().toISOString().slice(0,10),text:text.slice(0,2000)});store.set("memos",list);
+  preserveScroll(viewKiroku);toast("メモを追加しました");};
  $("#exportBtn").onclick=()=>{
   const data={app:"honzo-zufu",version:1,exportedAt:new Date().toISOString(),
-   diagnoses:store.get("diagnoses",[]),memos:store.get("memos",[]),lastResult:store.get("lastResult",null)};
+   diagnoses:cleanDiags(store.get("diagnoses",[])),memos:cleanMemos(store.get("memos",[])),lastResult:lastResult};
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
   a.download="honzo-zufu-data.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
  $("#importFile").onchange=ev=>{
   const f=ev.target.files[0];if(!f)return;
   f.text().then(txt=>{try{const d=JSON.parse(txt);
-    if(Array.isArray(d.diagnoses))store.set("diagnoses",d.diagnoses);
-    if(Array.isArray(d.memos))store.set("memos",d.memos);
-    if(d.lastResult){store.set("lastResult",d.lastResult);lastResult=d.lastResult;}
-    toast("インポートしました");viewKiroku();
-   }catch(e){toast("JSONを読み込めませんでした");}});};
+    if(!d||typeof d!=="object"||(!Array.isArray(d.diagnoses)&&!Array.isArray(d.memos)))throw new Error("bad");
+    if(!confirm("現在の記録を、読み込むデータで置き換えますか？"))return;
+    if(Array.isArray(d.diagnoses))store.set("diagnoses",cleanDiags(d.diagnoses));
+    if(Array.isArray(d.memos))store.set("memos",cleanMemos(d.memos));
+    const lr=cleanDiag(d.lastResult);
+    if(lr){store.set("lastResult",lr);lastResult=lr;yoseiType=lr.main;store.set("yoseiType",yoseiType);}
+    toast("インポートしました");preserveScroll(viewKiroku);
+   }catch(e){toast("JSONを読み込めませんでした");}
+   finally{ev.target.value="";}});};
 }
 
 render();
